@@ -1,6 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "developer-coordinator",
+  "instructions": [
+    ".opencode/skills/resolve-cve/reference/native-image-verification.md",
+    ".opencode/skills/resolve-cve/reference/redhat-registry-proxy.md",
+    ".opencode/skills/resolve-cve/reference/insights-on-prem-acm.md",
+    ".opencode/skills/resolve-cve/reference/rules-containers-public.md"
+  ],
   "experimental": {
     "subagent_depth": 1
   },

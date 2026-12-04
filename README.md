@@ -94,6 +94,17 @@ waiting for confirmation. A clean `:latest` alone does not qualify.
 The [native image verification guide](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/native-image-verification.md)
 covers base-image scans, embedded dependencies and evidence reuse across cycles.
 
+Developer-bot preloads that guide and the Red Hat registry, ACM and OCP references
+through `agent/opencode.json`'s native `instructions`. The pinned coordinator
+validates these profile files and resolves their paths when staging them; agents
+use the loaded context rather than tool-reading the external temporary directory.
+This is compatible with the existing directory policy. The four documents add
+context to every developer-bot session but apply only to their matching CVE tasks.
+Shared helper examples run relative to the actual launch workspace, and sandbox
+verification bundles must be persisted with task documents or an approved private
+evidence store. This profile change does not supply the dispatcher/proxy registry
+routes: the sandbox gateway prerequisites below still need deployment verification.
+
 ## Image and deployment
 
 Both Konflux pipelines in `.tekton/` build the unmodified upstream
@@ -193,8 +204,9 @@ uses verified HTTPS. `NO_PROXY` already includes the proxy Service.
 Dispatcher sandboxes (`REHOR_INPUT_SOURCE=sandbox`) cannot reach the internal
 Service; the same proxy serves them through the authenticated services
 gateway. The skill's sandbox mode mirrors `registry.redhat.io` to
-`<gateway-host>/registry.redhat.io` with the `BOT_MEMORY_TOKEN` placeholder
-bearer and the same signature policy. See the
+`<gateway-host>/registry.redhat.io` with the injected placeholder forwarded as
+`EXECUTOR_TOKEN` to OpenCode shell tools and the same signature policy. It derives
+the effective gateway from the runtime's `EXECUTOR_HTTP_URL`. See the
 [registry access reference](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/redhat-registry-proxy.md)
 for the sandbox configuration and its signature-store gateway-route
 dependency.
@@ -259,6 +271,8 @@ npm --prefix dev-bot/coordinator ci
 npm --prefix dev-bot/coordinator run build
 npm --prefix dev-bot/coordinator run typecheck
 npm --prefix dev-bot/coordinator test -- test/opencode-config.test.ts test/opencode-project-config.test.ts test/opencode-frontmatter.test.ts test/runner.test.ts test/deployment-config.test.ts
+node --test tests/test_developer_bot_config.mjs
+python3 -m pytest tests/test_redhat_registry_proxy_docs.py tests/test_proxy_template.py -q
 python3 -m unittest discover -s instance/watchduty/agent/workflows/watchduty/tests -v
 git diff --check
 ```
@@ -268,3 +282,16 @@ helper resolution, and environment compatibility. It does not establish a succes
 image build, real provider access, MCP connectivity, or live deployment behavior.
 Use the staging gates above and the pinned [Řehoř migration guide](https://github.com/OpenShift-Fleet/rehor/blob/58a87cd9dcf0c27ca41f9c48e847794314a1bfda/docs/migrations/opencode-migration.md)
 for those checks.
+
+To verify that both coordinator and CVE child sessions actually receive the
+preloaded references using the unchanged runtime, run the local-model acceptance
+test with an isolated OpenCode 2.1.2 binary (no live provider credentials needed):
+
+```bash
+REHOR_TEST_OPENCODE_BINARY=/absolute/path/to/opencode-2.1.2 \
+  node --test tests/test_developer_bot_native.mjs
+```
+
+The test checks the full reference contents in model requests and confirms that
+unrelated external file reads remain denied. It skips without the binary setting;
+it does not verify deployed registry access.

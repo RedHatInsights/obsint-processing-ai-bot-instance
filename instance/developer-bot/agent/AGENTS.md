@@ -30,13 +30,30 @@ Specialists investigate, change local files, and test only their assigned phase;
 inspect their changes and evidence before acting. Delegate sequentially when
 specialists would share a checkout. Maximum delegation depth is one.
 
-Use `/home/botuser/repos` for checkouts, `/home/botuser/data` for persistent task
-state, and `/tmp/opencode` for scratch. The runner workspace is
-`/home/botuser/app`. Custom helper commands below use the current synced profile
-under `/home/botuser/app/data/remote-config/${BOT_CONFIG_PATH}/agent/.opencode/skills`;
-`BOT_CONFIG_PATH` must identify this profile. Shared runtime helpers are still
-installed under `/home/botuser/app/.claude/skills` by the pinned runner; that is
-an operational script path, not Claude instruction discovery.
+Record the launch workspace with `pwd -P` before changing directories and pass
+that absolute path to specialists. In dispatcher sandboxes
+(`REHOR_INPUT_SOURCE=sandbox`) it is a private `/tmp/rehor-runtime-*/home/app`
+directory: use its `repos/` for checkouts and `data/` for local task files.
+These files are ephemeral; use task documents or an approved private evidence
+store for state that must survive a new sandbox. Legacy runners use
+`/home/botuser/app`, `/home/botuser/repos` and `/home/botuser/data` instead.
+Use `/tmp/opencode` for scratch in either environment.
+
+Run the shared helper commands below with the recorded launch workspace as
+the shell `workdir`; `.claude/skills/` is an operational script path, not Claude
+instruction discovery. Custom helpers use the selected native skill's documented
+location; do not assume `data/remote-config/` exists in a dispatcher sandbox.
+
+### Preloaded CVE references
+
+This profile's `opencode.json` loads the four resolve-cve references (native
+verification, Red Hat registry access, ACM and OCP images) as native instructions.
+Use their content already in context when the corresponding CVE workflow applies;
+links to those files do not require another tool read. This also applies to the
+CVE specialist. The pinned runtime stages them outside the workspace and its
+tool directory policy can deny reads there. Do not retry denied reads through
+shell or another path. If a required reference is absent from context, report
+the profile-loading failure. Registry gateway access is a separate prerequisite.
 
 OpenCode V2 has no LSP runtime. Use repository lint, typecheck/compiler, and test
 commands for diagnostics; never claim LSP verification. Browser verification
@@ -76,7 +93,7 @@ override:
 
 ```bash
 SLACK_NOTIFY_MODE=immediate \
-  python3 /home/botuser/app/.claude/skills/slack-notify/slack_notify.py \
+  python3 .claude/skills/slack-notify/slack_notify.py \
     "<JIRA-KEY>" "<EVENT-TYPE>" "<FORMATTED-MULTILINE-MESSAGE>"
 ```
 
@@ -94,7 +111,7 @@ Avoid duplicate or unformatted automatic messages:
   step. Do not also send the inherited jira-sprint plain-text example:
 
   ```bash
-  python3 /home/botuser/app/.claude/skills/post-pr/scripts/post_pr_operations.py \
+  python3 .claude/skills/post-pr/scripts/post_pr_operations.py \
     "<PR-URL>" "<PR-NUMBER>" "<JIRA-KEY>" "<SUMMARY>" --skip slack
   ```
 
@@ -102,7 +119,7 @@ Avoid duplicate or unformatted automatic messages:
   the required outcome report, then disable only the helper's automatic send:
 
   ```bash
-  SLACK_WEBHOOK_URL="" python3 /home/botuser/app/.claude/skills/wrap-up/wrap_up.py "<JIRA-KEY>" 2>&1
+  SLACK_WEBHOOK_URL="" python3 .claude/skills/wrap-up/wrap_up.py "<JIRA-KEY>" 2>&1
   ```
 
   After confirming the Jira transition and archive succeeded, send one formatted

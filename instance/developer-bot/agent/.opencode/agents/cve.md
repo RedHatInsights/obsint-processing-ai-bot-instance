@@ -13,6 +13,11 @@ repository's current instructions and the exact phase assigned by
 `developer-coordinator`. Work only in its supplied repository and workspace;
 the specialist shares the runner filesystem and is not an independent sandbox.
 
+The profile's four CVE reference documents are preloaded native instructions.
+Use the relevant content in context rather than reading the staged temporary
+paths again. Follow `/cve-workflow`'s runtime compatibility section for missing
+references, workspace-relative helpers and sandbox registry setup.
+
 Perform scoped investigation, local implementation, and verification. Do not
 claim tickets, change Jira/task state, commit, push, open/manage PRs or MRs, send
 Slack, or promote images. Lifecycle sections in the workflow skill are
