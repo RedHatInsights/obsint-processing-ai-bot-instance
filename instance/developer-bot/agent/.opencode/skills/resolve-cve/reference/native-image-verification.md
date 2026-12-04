@@ -57,7 +57,24 @@ unrelated metadata: target/base digests and platform, advisory, private evidence
 paths, scanner coverage, runtime/build-only findings, assumptions, verdict,
 blocker and next action. Update `metadata.last_step` / `metadata.next_step` too.
 
-On resumption, read this state and new Jira feedback. Reuse successful evidence
-for the same digest/platform; retry failures or revisit changed images, advisories,
+Before ending a sandbox cycle, the coordinator persists a compact verification
+bundle with the available `task_document_*` tools, not just local file paths.
+Use a document name such as `cve-verification`: list/get first, create when
+absent, or update with the existing document's id and revision for concurrency
+checks. Include the target/digest/platform, advisory, commands and exit status,
+tool/DB versions, relevant package/native dependency evidence, supplier-source
+URLs and build correspondence, limitations, verdict and next action. Store
+large SBOMs/reports in an approved private evidence store and record retrievable
+links and checksums. Task documents share the Bot Memory trust boundary; keep
+restricted evidence only in an authorized store and never include credentials.
+Confirm persistence succeeded; otherwise record the retention blocker and do not
+describe workspace paths as durable evidence. Specialists return the bundle to
+the coordinator instead of writing task state themselves.
+
+On resumption, read this state, saved task documents and new Jira feedback.
+Document lists contain metadata only: get the document content before reusing
+it. A previous summary or verdict without its supporting evidence is not a new
+verification. Reuse successful evidence for the same digest/platform; retry
+failures or revisit changed images, advisories,
 scanner coverage or supplier evidence. Follow existing scheduling/cooldowns,
 keep restricted evidence private, and remove large image layouts after scanning.

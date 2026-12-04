@@ -5,15 +5,18 @@ and the two access modes must remain distinguishable — the legacy in-cluster
 flow (``EXECUTOR_ADDR`` → internal ``:8451``, ``insecure = true``, no
 dispatcher token) and the dispatcher-sandbox mirror flow (bare HTTPS gateway
 origin, scheme-less ``location`` with the ``/registry.redhat.io`` prefix, the
-``BOT_MEMORY_TOKEN`` placeholder bearer, and preserved signature
+``EXECUTOR_TOKEN`` placeholder bearer, and preserved signature
 verification). No network, credentials, or containers are needed.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DOC_PATH = (
@@ -76,16 +79,76 @@ def test_sandbox_mirror_location_and_placeholder_bearer() -> None:
     assert "https://" not in re.search(
         r"location = \"([^\"]+)\"", sandbox
     ).group(1), "mirror location must stay scheme-less"
-    assert '--src-registry-token "$BOT_MEMORY_TOKEN"' in sandbox
-    assert '--registry-token "$BOT_MEMORY_TOKEN"' in sandbox
-    assert PLACEHOLDER in sandbox
+    assert '--src-registry-token "$EXECUTOR_TOKEN"' in sandbox
+    assert '--registry-token "$EXECUTOR_TOKEN"' in sandbox
+    # The reference intentionally splits the marker into adjacent shell strings
+    # so it is not delivered verbatim in model context. Check shell behavior.
+    marker_check = re.search(
+        r'case "\$\{EXECUTOR_TOKEN:-\}" in\n.*?\nesac', sandbox, re.DOTALL
+    ).group(0)
+    for token, accepted in [(PLACEHOLDER, True), ("", False), ("not-a-placeholder", False)]:
+        result = subprocess.run(
+            ["bash", "-c", marker_check],
+            env={"EXECUTOR_TOKEN": token},
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert (result.returncode == 0) == accepted
 
 
-def test_sandbox_gateway_origin_derivation() -> None:
+def _sandbox_setup(scratch: Path, **environment: str) -> subprocess.CompletedProcess:
     sandbox = _section(_doc(), "### Dispatcher sandbox", "## Inspect and scan")
-    assert 'if [ -n "${PROXY_URL:-}" ]; then' in sandbox
-    assert "executor_url=${EXECUTOR_HTTP_URL:?PROXY_URL or EXECUTOR_HTTP_URL is required}" in sandbox
-    assert "/executor/execute" in sandbox
+    block = re.search(r"```bash\n(.*?)```", sandbox, re.DOTALL).group(1)
+    block = re.sub(r"^scratch=.*$", 'scratch="$1"', block, flags=re.MULTILINE)
+    return subprocess.run(
+        ["bash", "-c", block, "registry-setup", str(scratch)],
+        env={"PATH": os.environ["PATH"], **environment},
+        text=True, capture_output=True, check=False,
+    )
+
+
+@pytest.mark.parametrize("proxy_url", ["", "https://team.example.test/", "https://other.example.test"])
+def test_sandbox_uses_runtime_gateway_and_forwarded_placeholder(tmp_path: Path, proxy_url: str) -> None:
+    result = _sandbox_setup(
+        tmp_path, PROXY_URL=proxy_url,
+        EXECUTOR_HTTP_URL="https://team.example.test:8454/executor/execute",
+        EXECUTOR_TOKEN=PLACEHOLDER,
+    )
+    assert result.returncode == 0, result.stderr
+    conf = (tmp_path / "registries.conf.d/90-rehor-redhat.conf").read_text()
+    assert 'location = "team.example.test:8454/registry.redhat.io"' in conf
+    assert "other.example.test" not in conf
+    assert PLACEHOLDER not in result.stdout + result.stderr + conf
+    signature = (tmp_path / "registries.d/team-redhat-gateway.yaml").read_text()
+    assert "https://team.example.test:8454/registry.redhat.io/containers/sigstore" in signature
+
+
+@pytest.mark.parametrize("endpoint", [
+    "", "http://team.example.test/executor/execute", "https://team.example.test/",
+    "https://team.example.test/executor/execute/", "https://user:secret@team.example.test/executor/execute",
+    "https://team.example.test/executor/execute?token=secret", "https://team.example.test/executor/execute#x",
+    "https://team.example.test:0/executor/execute", "https://team.example.test:65536/executor/execute",
+    "https://team.example.test:/executor/execute", "https://team..example.test/executor/execute",
+    "https://team.example.test\\other/executor/execute", "https://team.example.test/executor/execute\n",
+])
+def test_sandbox_rejects_invalid_runtime_gateway(tmp_path: Path, endpoint: str) -> None:
+    scratch = tmp_path / "scratch"
+    result = _sandbox_setup(scratch, EXECUTOR_HTTP_URL=endpoint, EXECUTOR_TOKEN=PLACEHOLDER)
+    assert result.returncode != 0
+    assert "secret" not in result.stdout + result.stderr
+    assert not scratch.exists()
+
+
+@pytest.mark.parametrize("token", ["", "actual-token-is-not-allowed", PLACEHOLDER + "\n"])
+def test_sandbox_rejects_missing_or_nonplaceholder_executor_token(tmp_path: Path, token: str) -> None:
+    scratch = tmp_path / "scratch"
+    result = _sandbox_setup(scratch, EXECUTOR_HTTP_URL="https://team.example.test/executor/execute",
+                            EXECUTOR_TOKEN=token, BOT_MEMORY_TOKEN=PLACEHOLDER)
+    assert result.returncode != 0
+    assert "EXECUTOR_TOKEN placeholder is missing or unexpected" in result.stderr
+    assert "actual-token-is-not-allowed" not in result.stdout + result.stderr
+    assert not scratch.exists()
 
 
 def test_sandbox_section_preserves_signature_verification() -> None:

@@ -18,6 +18,12 @@ searching the current sprint in the **CCX Core - Processing**
 
 ## Pre-requisites
 
+In developer-bot, the native profile preloads the native verification, Red Hat
+registry access, ACM and OCP references as instructions. Use those sections
+already in context when following the reference links below; no additional
+file read is required. Follow `/cve-workflow`'s runtime compatibility guidance
+if they are missing or a staged-file read is denied.
+
 When running as the autonomous CVE workflow, follow `/cve-workflow` for
 notifications. For GitHub application PRs, run `/post-pr` with Slack skipped and
 use `/wait-for-ci`, including later cycles. Running CI defers notification;

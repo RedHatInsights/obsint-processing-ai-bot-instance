@@ -96,11 +96,18 @@ services gateway Route; the registry Service Account credentials stay
 proxy-side and no new client, credential, or egress binary (including `curl`)
 is introduced. The bearer sent to the gateway is the existing opaque
 OpenShell placeholder — the supervisor replaces it with the already-minted
-token in transit. Pass the bearer by environment-variable reference only.
+token in transit. OpenCode forwards it to shell tools as `EXECUTOR_TOKEN`;
+`BOT_MEMORY_TOKEN` is deliberately absent there. An unset `BOT_MEMORY_TOKEN`
+does not establish an injection failure. Pass the provided `EXECUTOR_TOKEN`
+by environment-variable reference only; do not create a replacement token.
 Keep shell tracing off for sandbox Skopeo commands; never print the bearer,
 dump the environment, or write the bearer to a file.
 
-Derive the gateway origin and build a task-local configuration the same way —
+Derive the effective gateway origin from `EXECUTOR_HTTP_URL`, which the runtime
+already constructs from the selected profile/deployment gateway. Do not reparse
+`PROXY_URL` to select a different endpoint: the dispatcher accepts both
+`https://host` and `https://host/` and supplies the canonical executor URL.
+Build a task-local configuration —
 Skopeo still reads only the explicit `--registries-conf` and `--registries.d`
 flags:
 
@@ -108,30 +115,36 @@ flags:
 set +x
 set -euo pipefail
 scratch=<task scratch directory, e.g. /tmp/opencode/CCXDEV-12345>
-# PROXY_URL selects the gateway for this profile and must be a bare https
-# origin. The deployment-global fallback is the EXECUTOR_HTTP_URL origin
-# (that URL's path is exactly /executor/execute and is dropped here).
-if [ -n "${PROXY_URL:-}" ]; then
-  case "$PROXY_URL" in
-    https://*) ;;
-    *) printf 'gateway origin must use https: %s\n' "$PROXY_URL" >&2; exit 1 ;;
-  esac
-  gateway_host=${PROXY_URL#https://}
-  case "$gateway_host" in
-    ""|*/*|*@*|*'?'*|*'#'*) printf 'PROXY_URL must be a bare https origin\n' >&2; exit 1 ;;
-  esac
-else
-  executor_url=${EXECUTOR_HTTP_URL:?PROXY_URL or EXECUTOR_HTTP_URL is required}
-  case "$executor_url" in
-    https://*/executor/execute) ;;
-    *) printf 'EXECUTOR_HTTP_URL must be an https URL ending in /executor/execute\n' >&2; exit 1 ;;
-  esac
-  gateway_host=${executor_url#https://}
-  gateway_host=${gateway_host%/executor/execute}
-  case "$gateway_host" in
-    ""|*/*|*@*|*'?'*|*'#'*) printf 'invalid gateway origin in EXECUTOR_HTTP_URL\n' >&2; exit 1 ;;
-  esac
-fi
+# Use the runtime-selected gateway, without printing environment values.
+gateway_host=$(python3 - <<'PY'
+import os
+import re
+import sys
+from urllib.parse import urlsplit
+
+value = os.environ.get("EXECUTOR_HTTP_URL", "")
+if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?/executor/execute", value):
+    sys.exit("EXECUTOR_HTTP_URL must be the configured HTTPS executor endpoint")
+try:
+    parsed = urlsplit(value)
+    host = parsed.hostname.rstrip(".")
+    port = parsed.port
+    label_pattern = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (len(host) > 253 or port == 0
+            or any(not re.fullmatch(label_pattern, label) for label in host.split("."))):
+        raise ValueError
+except ValueError:
+    sys.exit("Invalid gateway origin in EXECUTOR_HTTP_URL")
+print(host + (":" + str(port) if port is not None else ""))
+PY
+)
+
+# Check the original injected marker, now exposed under EXECUTOR_TOKEN.
+# Keep the literal split so it is not delivered verbatim in model context.
+case "${EXECUTOR_TOKEN:-}" in
+  'openshell:resolve:''env:BOT_MEMORY_TOKEN') ;;
+  *) printf 'EXECUTOR_TOKEN placeholder is missing or unexpected\n' >&2; exit 1 ;;
+esac
 
 mkdir -p "$scratch/registries.conf.d" "$scratch/registries.d"
 # Keep the existing signature policy and all other registries'
@@ -157,12 +170,6 @@ docker:
   "${gateway_host}/registry.redhat.io":
     sigstore: https://${gateway_host}/registry.redhat.io/containers/sigstore
 EOF
-
-# Match the injected placeholder exactly without embedding it in this reference.
-case "${BOT_MEMORY_TOKEN:-}" in
-  'openshell:resolve:''env:BOT_MEMORY_TOKEN') ;;
-  *) printf 'BOT_MEMORY_TOKEN placeholder is missing or unexpected\n' >&2; exit 1 ;;
-esac
 ```
 
 The gateway's root ping `GET /v2/` is unauthenticated by design and returns
@@ -170,26 +177,26 @@ only the `401` Bearer challenge; Skopeo answers the challenge with the preset
 token and sends the bearer on the pull paths. The Red Hat token endpoint is
 never contacted from the sandbox. Keep the supervisor's `HTTP(S)_PROXY`
 mediation on the hop to the gateway (do not add the gateway host to
-`NO_PROXY`): that mediation is what replaces the `BOT_MEMORY_TOKEN`
-placeholder with the real short-lived token, exactly as for git.
+`NO_PROXY`): that mediation is what replaces the injected placeholder carried
+in `EXECUTOR_TOKEN` with the real short-lived token, exactly as for git.
 
 Every Skopeo invocation in sandbox mode carries the placeholder bearer —
-`--registry-token "$BOT_MEMORY_TOKEN"` on `inspect`,
-`--src-registry-token "$BOT_MEMORY_TOKEN"` on `copy`:
+`--registry-token "$EXECUTOR_TOKEN"` on `inspect`,
+`--src-registry-token "$EXECUTOR_TOKEN"` on `copy`:
 
 ```bash
 set +x
 skopeo --registries-conf "$scratch/registries.conf.d/90-rehor-redhat.conf" \
   --registries.d "$scratch/registries.d" inspect --no-tags \
-  --registry-token "$BOT_MEMORY_TOKEN" \
+  --registry-token "$EXECUTOR_TOKEN" \
   --override-os linux --override-arch amd64 \
   docker://registry.redhat.io/<namespace>/<repo>:<tag>
 ```
 
 The digest-pinned scan in the next section runs unchanged with `$conf` and
 `$sigdir` pointing at this task-local directory, adding `--registry-token
-"$BOT_MEMORY_TOKEN"` to the digest `inspect` and `--src-registry-token
-"$BOT_MEMORY_TOKEN"` to the `copy`. The nested UBI helper mounts the same
+"$EXECUTOR_TOKEN"` to the digest `inspect` and `--src-registry-token
+"$EXECUTOR_TOKEN"` to the `copy`. The nested UBI helper mounts the same
 `$scratch/registries.conf.d` and `$scratch/registries.d` directories; keep
 forwarding the ambient `HTTP(S)_PROXY`/`NO_PROXY` into that container so the
 placeholder mediation keeps working there too.
@@ -220,10 +227,13 @@ upstream `https://registry.redhat.io/containers/sigstore/**` — GET/HEAD only,
 no credentials upstream (the Red Hat signature store is a public static
 store).
 
-Until that route is granted and deployed, every sandbox `skopeo copy` fails
-with `A signature was required, but no signature exists` even though the
-image is signed. That is a hard blocker for sandbox Red Hat image scans:
-report it as the blocker instead of working around it. Do not disable
+Registry policy, mirror routing and signature-store access must be supported
+by the deployed dispatcher/proxy. This profile update does not install them.
+An unavailable signature route can produce
+`A signature was required, but no signature exists` even for a signed image;
+earlier failures can instead occur at preflight, connection or authentication.
+Record the actual failed stage and error; do not claim a signature failure
+if `inspect`/`copy` were never reached. Do not disable
 signature verification, point the sandbox sigstore directly at
 `registry.redhat.io`, or widen the gateway paths beyond the single route
 above.
@@ -256,7 +266,7 @@ printf 'Image: %s\nSource digest: %s\nPlatform: linux/amd64\nSBOM: %s\n' \
 Use `--no-tags` for inspections: Skopeo's separate repository-tag listing can
 bypass registry remapping. This workflow needs only the selected image. In
 dispatcher sandbox mode, run the same commands with the sandbox section's
-task-local `$conf`/`$sigdir` and the `BOT_MEMORY_TOKEN` bearer flags on each
+task-local `$conf`/`$sigdir` and the `EXECUTOR_TOKEN` bearer flags on each
 Skopeo invocation.
 
 Record the original tag, resolved source digest, platform, and package evidence.
