@@ -53,7 +53,7 @@ test("native coordinator and CVE child receive references without external file 
   });
   const loader = await createServer({
     root: coordinator, configFile: false,
-    server: { middlewareMode: true, watch: null },
+    server: { middlewareMode: true, watch: null, ws: false },
   });
   let supervisor;
   try {

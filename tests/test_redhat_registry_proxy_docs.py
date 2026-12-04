@@ -81,20 +81,7 @@ def test_sandbox_mirror_location_and_placeholder_bearer() -> None:
     ).group(1), "mirror location must stay scheme-less"
     assert '--src-registry-token "$EXECUTOR_TOKEN"' in sandbox
     assert '--registry-token "$EXECUTOR_TOKEN"' in sandbox
-    # The reference intentionally splits the marker into adjacent shell strings
-    # so it is not delivered verbatim in model context. Check shell behavior.
-    marker_check = re.search(
-        r'case "\$\{EXECUTOR_TOKEN:-\}" in\n.*?\nesac', sandbox, re.DOTALL
-    ).group(0)
-    for token, accepted in [(PLACEHOLDER, True), ("", False), ("not-a-placeholder", False)]:
-        result = subprocess.run(
-            ["bash", "-c", marker_check],
-            env={"EXECUTOR_TOKEN": token},
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        assert (result.returncode == 0) == accepted
+    assert PLACEHOLDER not in sandbox
 
 
 def _sandbox_setup(scratch: Path, **environment: str) -> subprocess.CompletedProcess:
@@ -140,7 +127,25 @@ def test_sandbox_rejects_invalid_runtime_gateway(tmp_path: Path, endpoint: str) 
     assert not scratch.exists()
 
 
-@pytest.mark.parametrize("token", ["", "actual-token-is-not-allowed", PLACEHOLDER + "\n"])
+@pytest.mark.parametrize("reference", ["executor", "memory_token", "BOT_MEMORY_TOKEN", "_provider42", "0"])
+def test_sandbox_accepts_runtime_placeholder_reference_names(tmp_path: Path, reference: str) -> None:
+    token = "openshell:resolve:env:" + reference
+    result = _sandbox_setup(tmp_path, EXECUTOR_HTTP_URL="https://team.example.test/executor/execute",
+                            EXECUTOR_TOKEN=token)
+    assert result.returncode == 0, result.stderr
+    assert token not in result.stdout + result.stderr
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert token not in path.read_text()
+
+
+@pytest.mark.parametrize("token", [
+    "", "actual-token-is-not-allowed", PLACEHOLDER + "\n", PLACEHOLDER + "\r",
+    PLACEHOLDER + " trailing", " " + PLACEHOLDER, "Bearer " + PLACEHOLDER,
+    "openshell:resolve:env:", "openshell:resolve:env:has-dash",
+    "openshell:resolve:env:name/extra", "openshell:resolve:env:name:extra",
+    "openshell:resolve:env:name\t", "openshell:resolve:env:mémoire",
+])
 def test_sandbox_rejects_missing_or_nonplaceholder_executor_token(tmp_path: Path, token: str) -> None:
     scratch = tmp_path / "scratch"
     result = _sandbox_setup(scratch, EXECUTOR_HTTP_URL="https://team.example.test/executor/execute",

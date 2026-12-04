@@ -100,6 +100,9 @@ token in transit. OpenCode forwards it to shell tools as `EXECUTOR_TOKEN`;
 `BOT_MEMORY_TOKEN` is deliberately absent there. An unset `BOT_MEMORY_TOKEN`
 does not establish an injection failure. Pass the provided `EXECUTOR_TOKEN`
 by environment-variable reference only; do not create a replacement token.
+The placeholder's referenced name is runtime-owned and is not necessarily
+`BOT_MEMORY_TOKEN`. Validate the same format accepted by the pinned coordinator,
+then pass the original value unchanged; do not rewrite its reference name.
 Keep shell tracing off for sandbox Skopeo commands; never print the bearer,
 dump the environment, or write the bearer to a file.
 
@@ -135,16 +138,16 @@ try:
         raise ValueError
 except ValueError:
     sys.exit("Invalid gateway origin in EXECUTOR_HTTP_URL")
+
+# Match the coordinator's placeholder grammar, not one particular reference
+# name. fullmatch rejects trailing newlines as well as raw credentials.
+# Keep the prefix split so it is not delivered as a literal marker in context.
+placeholder_pattern = r"openshell:resolve:" r"env:[A-Za-z0-9_]+"
+if not re.fullmatch(placeholder_pattern, os.environ.get("EXECUTOR_TOKEN", "")):
+    sys.exit("EXECUTOR_TOKEN placeholder is missing or unexpected")
 print(host + (":" + str(port) if port is not None else ""))
 PY
 )
-
-# Check the original injected marker, now exposed under EXECUTOR_TOKEN.
-# Keep the literal split so it is not delivered verbatim in model context.
-case "${EXECUTOR_TOKEN:-}" in
-  'openshell:resolve:''env:BOT_MEMORY_TOKEN') ;;
-  *) printf 'EXECUTOR_TOKEN placeholder is missing or unexpected\n' >&2; exit 1 ;;
-esac
 
 mkdir -p "$scratch/registries.conf.d" "$scratch/registries.d"
 # Keep the existing signature policy and all other registries'
