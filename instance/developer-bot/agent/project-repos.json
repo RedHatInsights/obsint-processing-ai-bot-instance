@@ -9,6 +9,11 @@
     "upstream": "https://gitlab.cee.redhat.com/ccx/rules-containers.git",
     "host": "gitlab"
   },
+  "molodec": {
+    "url": "https://gitlab.cee.redhat.com/platform-experience-services-bot/molodec.git",
+    "upstream": "https://gitlab.cee.redhat.com/ccx/molodec.git",
+    "host": "gitlab"
+  },
   "lightspeed-advisor-on-premise-ocp": {
     "url": "git@github.com-bot:platex-rehor-bot/lightspeed-advisor-on-premise-ocp.git",
     "upstream": "git@github.com:RedHatInsights/lightspeed-advisor-on-premise-ocp.git"
