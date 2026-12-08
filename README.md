@@ -209,7 +209,11 @@ gateway. The skill's sandbox mode mirrors `registry.redhat.io` to
 the effective gateway from the runtime's `EXECUTOR_HTTP_URL`. See the
 [registry access reference](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/redhat-registry-proxy.md)
 for the sandbox configuration and its signature-store gateway-route
-dependency.
+dependency. Enable the proxy mirror, narrow OAuth exemptions and dispatcher
+policy in the order described in the
+[registry mirror rollout](docs/obsint-proxy-gateway.md#registry-mirror-rollout).
+Both the mirror and its anonymous paths are disabled by default in the team
+template; updating the runner submodule alone does not enable them.
 
 Syft scans use Skopeo to download an OCI image through the proxy, then inspect
 that local image. Follow the [registry access reference](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/redhat-registry-proxy.md)

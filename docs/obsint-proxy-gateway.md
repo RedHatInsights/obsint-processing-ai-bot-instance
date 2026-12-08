@@ -82,15 +82,95 @@ To enable (separate app-interface change, not in this repo):
    `create` on `serviceaccounts/token` for itself (Role/RoleBinding), mirroring
    the dispatcher's token-request role.
 
-Sandbox traffic additionally requires the Rehor dispatcher/proxy image to
-include per-profile `PROXY_URL` support and the new mux policy paths —
-`/glitchtip/**` and the registry paths: an exact unauthenticated `GET /v2/`
-returning only the Bearer challenge, plus authenticated
-`/v2/registry.redhat.io/**` (a Skopeo mirror `location` of
-`<gateway-host>/registry.redhat.io` emits `/v2/registry.redhat.io/<repo>/...`).
-Signature verification additionally needs one narrow sigstore route,
-`/registry.redhat.io/containers/sigstore/registry.redhat.io/**` rewritten to
-upstream `https://registry.redhat.io/containers/sigstore/**`; see the
-[registry access reference](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/redhat-registry-proxy.md)
-for the client side and the exact lookaside path shape. Do not assume the
-current proxy image serves those routes yet.
+## Registry mirror rollout
+
+[Rehor #736](https://github.com/OpenShift-Fleet/rehor/pull/736) adds the
+dispatcher policy and proxy handlers needed by the existing sandbox
+[registry client configuration](../instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/redhat-registry-proxy.md).
+The runner needs `/usr/bin/skopeo`; its image and the separately deployed
+proxy/dispatcher images are independent.
+
+Two additional proxy-template parameters control rollout:
+
+- `AGENT_HTTP_REGISTRY_GATEWAY_ENABLED`, default `"false"`, enables the mirror
+  handler on the existing HTTP mux.
+- `REGISTRY_GATEWAY_SKIP_AUTH_REGEX`, default `"^$"`, exempts no HTTP paths.
+  It is applied only to `oauth-services`. The narrow enabling value below
+  allows the discovery ping and public digest signature objects.
+
+### Check existing clients first
+
+Before enabling the mirror on a hostname, check its existing canonical
+`GET /v2/` consumers with their owners. The mirror replaces discovery for
+every client on that mux with a local `401` and a bare `Bearer` challenge,
+without a token realm. Skopeo uses its preset gateway bearer, but clients
+expecting the previous response may fail. The internal `:8451` listener is
+unaffected.
+
+Absence of registry requests in incomplete logs does not establish that
+there are no consumers. If any need the original behavior, or this cannot
+be established, use a separate gateway deployment and hostname. This template
+can be instantiated separately with a different `PROXY_NAME` and
+`SERVICE_GATEWAY_URL`; changing the hostname alone while targeting the same
+mux does not isolate discovery. Select that gateway through the consuming
+profile's `PROXY_URL` only after its services have been verified. This changes
+all of that profile's services-gateway routes, not just registry pulls.
+
+### Apply through app-interface in order
+
+The proxy target is in
+`data/services/insights/platform-frontend-ai-dev/obsint-deploy.yaml`.
+The `platform-frontend-ai-dev-agent-dispatcher` resource template in
+`data/services/insights/platform-frontend-ai-dev/deploy.yml` has its own
+template ref and `IMAGE_TAG` parameter.
+Changing this instance's `dev-bot` submodule does not update either deployment.
+
+1. Pin the proxy target to a revision of this repository containing these
+   template parameters. Deploy the proxy image containing merge commit
+   `2120561971736afb70a06abb91ecbd29546e567b` (or a later compatible release).
+   That full commit tag is published for
+   `quay.io/redhat-services-prod/hcc-platex-services/rehor-proxy`.
+   Initially keep `REGISTRY_GATEWAY_SKIP_AUTH_REGEX: '^$'`.
+2. After the client check above, set `AGENT_HTTP_GATEWAY_ENABLED: 'true'`
+   and `AGENT_HTTP_REGISTRY_GATEWAY_ENABLED: 'true'` on the chosen proxy
+   target. Confirm the upgraded deployment is ready before adding exemptions;
+   a health check alone does not verify registry credentials or entitlements.
+3. Set the OAuth exemption parameter to exactly this value on that target:
+
+   ```yaml
+   REGISTRY_GATEWAY_SKIP_AUTH_REGEX: '^(/v2/|/registry[.]redhat[.]io/containers/sigstore/registry[.]redhat[.]io/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*@sha256=[0-9a-f]{64}/signature-[1-9][0-9]*)$'
+   ```
+
+   Do not exempt `/v2/.*` or the manifest/blob subtree. oauth-proxy matches
+   decoded paths independently of method; the upgraded mux must reject
+   unsupported methods, encoded paths and queries. It serves the ping locally,
+   and fetches only validated signature objects from the fixed public HTTPS
+   store at `https://access.redhat.com/webassets/docker/content/sigstore/`.
+   The gateway bearer and registry credentials never go to that store.
+4. Deploy the dispatcher image containing the same merge commit (the full
+   commit tag is published for
+   `quay.io/redhat-services-prod/hcc-platex-services/rehor-agent-dispatcher`).
+   Its deployment template must also contain the new
+   `AGENT_DISPATCHER_REGISTRY_GATEWAY_ENABLED` parameter. Set it to `'true'`.
+   Keep `AGENT_DISPATCHER_PROFILE_GATEWAY_ENABLED: 'true'` for profiles using
+   `PROXY_URL`. The registry policy applies to the selected services origin.
+5. Verify from a fresh sandbox: anonymous discovery returns `401` with
+   `WWW-Authenticate: Bearer`; a pull without a valid gateway bearer is denied;
+   authenticated `inspect --no-tags` and digest-pinned `copy` succeed with
+   source signature verification enabled. Check existing canonical clients
+   too, on their original hostname. Use an explicit published image tag,
+   since not every repository supports `latest`.
+
+The client uses the runtime-supplied `EXECUTOR_TOKEN` placeholder. Registry
+credentials continue to come from the existing proxy-only
+`REGISTRY_SECRET_NAME`; do not add them to `sandbox.env`.
+
+### Rollback
+
+Disable the dispatcher registry flag for new sessions and let active registry
+operations finish before withdrawing the endpoint. Restore
+`REGISTRY_GATEWAY_SKIP_AUTH_REGEX: '^$'` and reconcile the OAuth sidecar
+**before** disabling the proxy mirror flag or reverting its image. Otherwise
+an anonymous discovery request could reach the old credentialed backend.
+If using a separate mirror deployment, restore the profile gateway selection
+before retiring it. Recheck discovery for the original clients.
