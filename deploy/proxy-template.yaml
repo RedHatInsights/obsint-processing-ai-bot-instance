@@ -40,6 +40,19 @@ parameters:
     loopback mux :8454) on the existing proxy Deployment. Default false;
     the sidecar returns 502 while the mux is off.
   value: "false"
+- name: AGENT_HTTP_REGISTRY_GATEWAY_ENABLED
+  description: >
+    Enables the read-only Skopeo mirror on the services gateway. Requires
+    a proxy image containing Rehor #736 and the rollout checks in
+    docs/obsint-proxy-gateway.md. Changes canonical GET /v2/ discovery.
+  value: "false"
+- name: REGISTRY_GATEWAY_SKIP_AUTH_REGEX
+  description: >
+    oauth-services discovery/signature exemptions, disabled by default.
+    Set only to the anchored expression in docs/obsint-proxy-gateway.md,
+    after the upgraded registry mirror is enabled and ready.
+    Restore ^$ before disabling or rolling back the mirror.
+  value: "^$"
 - name: SERVICE_GATEWAY_URL
   description: >
     Public hostname of the services gateway Route; empty means
@@ -74,10 +87,11 @@ objects:
 # and pins SERVICE_GATEWAY_URL. While disabled the mux never listens, so the
 # sidecar returns 502 to any request that reaches it. Auth contract mirrors
 # the reviewed shared-proxy template in OpenShift-Fleet/rehor (TokenReview +
-# token-mint SAR on MODEL_PROXY_TOKEN_SERVICE_ACCOUNT). The mux is expected
-# to serve /glitchtip/** and /registry.redhat.io/v2/** (registry policy path,
-# mux prefix /registry.redhat.io) once the Rehor proxy image with those
-# routes lands; do not assume the current image serves them yet.
+# token-mint SAR on MODEL_PROXY_TOKEN_SERVICE_ACCOUNT). Registry mirror
+# routes additionally require the proxy/dispatcher support from Rehor #736:
+# local GET /v2/, authenticated /v2/registry.redhat.io/** pulls, and public
+# digest signature objects. Both the mirror and its OAuth exemptions are
+# independently inert until enabled through the documented rollout.
 
 # --- Proxy Deployment (Squid + Executor server — holds all CLI secrets) ---
 - apiVersion: apps/v1
@@ -169,6 +183,8 @@ objects:
           # oauth-proxy only authorizes the browser OAuth flow.
           - '--openshift-sar={"resource": "serviceaccounts", "subresource": "token", "verb": "create", "resourceName": "${MODEL_PROXY_TOKEN_SERVICE_ACCOUNT}", "namespace": "${NAMESPACE}"}'
           - '--openshift-delegate-urls={"/": {"resource": "serviceaccounts", "subresource": "token", "verb": "create", "name": "${MODEL_PROXY_TOKEN_SERVICE_ACCOUNT}", "namespace": "${NAMESPACE}"}}'
+          # Never exempt manifest/blob pulls. Default ^$ matches no HTTP path.
+          - '--skip-auth-regex=${REGISTRY_GATEWAY_SKIP_AUTH_REGEX}'
           - --cookie-secret-file=/etc/secrets/session_secret
           - --cookie-samesite=none
           - --client-id=system:serviceaccount:${NAMESPACE}:devbot-proxy
@@ -333,6 +349,8 @@ objects:
           # opts in.
           - name: AGENT_HTTP_GATEWAY_ENABLED
             value: ${AGENT_HTTP_GATEWAY_ENABLED}
+          - name: AGENT_HTTP_REGISTRY_GATEWAY_ENABLED
+            value: ${AGENT_HTTP_REGISTRY_GATEWAY_ENABLED}
           # HTTP /metrics avoids Squid logging TCP kubelet probes as
           # DENIED error:transaction-end-before-headers (TCP:3128).
           livenessProbe:

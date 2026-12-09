@@ -47,7 +47,7 @@ def _render(overrides: dict[str, str] | None = None) -> list[dict]:
     params.update(overrides or {})
     text = TEMPLATE_PATH.read_text()
     text = re.sub(r"\$\{([A-Z][A-Z0-9_]*)\}", lambda m: params[m.group(1)], text)
-    return list(yaml.safe_load_all(text))[0]["objects"]
+    return next(yaml.safe_load_all(text))["objects"]
 
 
 def _deployment(objects: list[dict]) -> dict:
@@ -59,6 +59,8 @@ def test_gateway_parameters_default_to_disabled() -> None:
     assert params["AGENT_HTTP_GATEWAY_ENABLED"]["value"] == "false"
     assert params["SERVICE_GATEWAY_URL"]["value"] == ""
     assert params["MODEL_PROXY_TOKEN_SERVICE_ACCOUNT"]["value"] == "devbot-memory-server"
+    assert params["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]["value"] == "false"
+    assert params["REGISTRY_GATEWAY_SKIP_AUTH_REGEX"]["value"] == "^$"
 
 
 def test_gateway_objects_are_additive_on_existing_deployment() -> None:
@@ -168,6 +170,54 @@ def test_proxy_env_gains_gateway_flag_and_api_urls() -> None:
     assert env["GITLAB_API_URL"] == "https://gitlab.cee.redhat.com"
     # Naive substitution leaves a bare true; oc process would quote it.
     assert str(env["AGENT_HTTP_GATEWAY_ENABLED"]).lower() == "true"
+    assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "false"
+
+
+def test_registry_mirror_flag_and_oauth_exemptions_are_independent() -> None:
+    objects = _render({"AGENT_HTTP_REGISTRY_GATEWAY_ENABLED": "true"})
+    containers = {
+        c["name"]: c
+        for c in _deployment(objects)["spec"]["template"]["spec"]["containers"]
+    }
+    env = {e["name"]: e.get("value") for e in containers["proxy"]["env"]}
+    assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "true"
+    assert "--skip-auth-regex=^$" in containers["oauth-services"]["args"]
+    assert "REGISTRY_GATEWAY_SKIP_AUTH_REGEX" not in env
+
+
+def test_documented_registry_oauth_exemptions_never_admit_pulls() -> None:
+    guide = (REPOSITORY_ROOT / "docs" / "obsint-proxy-gateway.md").read_text()
+    values = [
+        yaml.safe_load(block)
+        for block in re.findall(r"```yaml\n(.*?)```", guide, re.DOTALL)
+    ]
+    enabling = next(v for v in values if "REGISTRY_GATEWAY_SKIP_AUTH_REGEX" in v)
+    objects = _render(enabling)
+    sidecar = next(
+        c for c in _deployment(objects)["spec"]["template"]["spec"]["containers"]
+        if c["name"] == "oauth-services"
+    )
+    arg = next(a for a in sidecar["args"] if a.startswith("--skip-auth-regex="))
+    pattern = re.compile(arg.split("=", 1)[1])
+    signature = (
+        "/registry.redhat.io/containers/sigstore/registry.redhat.io/"
+        "ubi9/ubi@sha256=" + "a" * 64 + "/signature-1"
+    )
+    for path in ["/v2/", signature, signature.replace("signature-1", "signature-12")]:
+        assert pattern.search(path), path
+        assert not re.search("^$", path), path
+    for path in [
+        "/", "/v2", "/v2/ubi9/ubi/manifests/latest",
+        "/v2/registry.redhat.io/ubi9/ubi/manifests/latest",
+        "/v2/registry.redhat.io/ubi9/ubi/blobs/sha256:abc",
+        "/registry/v2/", "/executor/execute", "/jira/mcp",
+        "/prefix/v2/", "/v2/extra", signature + "/extra",
+        signature.replace("signature-1", "signature-0"),
+        signature.replace("a" * 64, "abc"),
+        signature.replace("ubi9/ubi", "../ubi"),
+    ]:
+        assert not pattern.search(path), path
+    assert any(a.startswith("--openshift-delegate-urls=") for a in sidecar["args"])
 
 
 def test_route_and_networkpolicy_preserve_legacy_rules() -> None:
