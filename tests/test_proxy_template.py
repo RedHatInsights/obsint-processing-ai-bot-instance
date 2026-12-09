@@ -61,6 +61,7 @@ def test_gateway_parameters_default_to_disabled() -> None:
     assert params["MODEL_PROXY_TOKEN_SERVICE_ACCOUNT"]["value"] == "devbot-memory-server"
     assert params["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]["value"] == "false"
     assert params["REGISTRY_GATEWAY_SKIP_AUTH_REGEX"]["value"] == "^$"
+    assert params["LIGHTWELL_SECRET_NAME"]["value"] == "obsint-processing-lightwell-python"
 
 
 def test_gateway_objects_are_additive_on_existing_deployment() -> None:
@@ -171,6 +172,28 @@ def test_proxy_env_gains_gateway_flag_and_api_urls() -> None:
     # Naive substitution leaves a bare true; oc process would quote it.
     assert str(env["AGENT_HTTP_GATEWAY_ENABLED"]).lower() == "true"
     assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "false"
+
+
+def test_lightwell_credentials_are_proxy_only_and_optional() -> None:
+    objects = _render({"LIGHTWELL_SECRET_NAME": "custom-lightwell"})
+    pod = _deployment(objects)["spec"]["template"]["spec"]
+    containers = {c["name"]: c for c in pod["containers"]}
+    env = {e["name"]: e for e in containers["proxy"]["env"]}
+
+    assert env["LIGHTWELL_USERNAME"]["valueFrom"]["secretKeyRef"] == {
+        "name": "custom-lightwell",
+        "key": "lightwell-username",
+        "optional": True,
+    }
+    assert env["LIGHTWELL_TOKEN"]["valueFrom"]["secretKeyRef"] == {
+        "name": "custom-lightwell",
+        "key": "lightwell-token",
+        "optional": True,
+    }
+    assert all(
+        e["name"] not in {"LIGHTWELL_USERNAME", "LIGHTWELL_TOKEN"}
+        for e in containers["oauth-services"].get("env", [])
+    )
 
 
 def test_registry_mirror_flag_and_oauth_exemptions_are_independent() -> None:

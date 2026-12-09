@@ -82,6 +82,24 @@ To enable (separate app-interface change, not in this repo):
    `create` on `serviceaccounts/token` for itself (Role/RoleBinding), mirroring
    the dispatcher's token-request role.
 
+
+## Lightwell Python package index credentials
+
+Lightwell Python package access is distinct from registry/Skopeo access. The
+ObsInt proxy template reserves `LIGHTWELL_SECRET_NAME` for a Vault-backed
+Kubernetes Secret containing the package-index credential fields
+`lightwell-username` and `lightwell-token`. The team Vault path is:
+
+```text
+insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python
+```
+
+These values are proxy-only credentials. Do not write them to sandbox `.netrc`,
+`.pypirc`, pip configuration, task metadata, or `sandbox.env`. Once the Rehor
+proxy/dispatcher adds a Lightwell package gateway, app-interface should map that
+Vault path to a Secret such as `obsint-processing-lightwell-python` and set
+`LIGHTWELL_SECRET_NAME` on the ObsInt proxy target.
+
 ## Registry mirror rollout
 
 [Rehor #736](https://github.com/OpenShift-Fleet/rehor/pull/736) adds the
