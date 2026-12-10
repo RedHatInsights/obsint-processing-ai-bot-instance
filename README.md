@@ -175,6 +175,17 @@ registry support plus the Quay/Grype egress fixes. The runner's submodule update
 does not update the separately deployed proxy image. See
 [the team deployment](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/data/services/insights/platform-frontend-ai-dev/obsint-deploy.yaml).
 
+
+## Optional Lightwell Python package index credentials
+
+The proxy template also accepts `LIGHTWELL_SECRET_NAME` (default
+`obsint-processing-lightwell-python`) for future Lightwell/Python package index
+gateway support. The Secret should be provisioned from Vault path
+`insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python`
+and contain `lightwell-username` and `lightwell-token`. The values are mounted
+only into the proxy container; do not pass them through `sandbox.env`, write a
+`.netrc` in task workspaces, or expose them to bot containers.
+
 ## Optional Red Hat registry pulls
 
 The [proxy template](deploy/proxy-template.yaml) exposes a pull-only endpoint on
