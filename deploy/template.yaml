@@ -49,6 +49,17 @@ parameters:
 - name: WEEKLY_STATUS_SLACK_WEBHOOK_URL
   description: Optional override used by WatchDuty's weekly-status watcher; set to the CVE/status-channel webhook when different from the Jenkins/watchduty webhook.
   value: ""
+- name: SLACK_WEBHOOK_SOURCE
+  description: Optional JSON EnvVarSource for the primary Slack webhook.
+  value: "null"
+- name: NOTIFICATIONS_SLACK_WEBHOOK_URL
+  value: ""
+- name: NOTIFICATIONS_SLACK_WEBHOOK_SOURCE
+  description: Optional JSON EnvVarSource for developer-bot notifications.
+  value: "null"
+- name: WEEKLY_STATUS_SLACK_WEBHOOK_SOURCE
+  description: Optional JSON EnvVarSource for WatchDuty weekly status.
+  value: "null"
 - name: KEDA_TIMEZONE
   value: "Europe/Prague"
 - name: KEDA_CRON_START
@@ -177,12 +188,16 @@ objects:
             value: http://devbot-memory-server:8080/api/bot-status
           - name: COSTS_API_URL
             value: http://devbot-memory-server:8080/api/costs
-          # One configured Slack destination per bot; developer-bot shares its app webhook.
           - name: SLACK_WEBHOOK_URL
             value: ${SLACK_WEBHOOK_URL}
+            valueFrom: ${{SLACK_WEBHOOK_SOURCE}}
+          - name: NOTIFICATIONS_SLACK_WEBHOOK_URL
+            value: ${NOTIFICATIONS_SLACK_WEBHOOK_URL}
+            valueFrom: ${{NOTIFICATIONS_SLACK_WEBHOOK_SOURCE}}
           # Optional CVE/status-channel destination for WatchDuty's weekly status watcher.
           - name: WEEKLY_STATUS_SLACK_WEBHOOK_URL
             value: ${WEEKLY_STATUS_SLACK_WEBHOOK_URL}
+            valueFrom: ${{WEEKLY_STATUS_SLACK_WEBHOOK_SOURCE}}
           # Proxy — Service selected by PROXY_NAME
           - name: PROXY_HOST
             value: ${PROXY_NAME}
