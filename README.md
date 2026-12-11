@@ -184,7 +184,10 @@ gateway support. The Secret should be provisioned from Vault path
 `insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python`
 and contain `lightwell-username` and `lightwell-token`. The values are mounted
 only into the proxy container; do not pass them through `sandbox.env`, write a
-`.netrc` in task workspaces, or expose them to bot containers.
+`.netrc` in task workspaces, or expose them to bot containers. Once the Rehor
+Lightwell gateway is enabled, sandbox package-manager commands should use
+`$EXECUTOR_HTTP_URL/packages-redhat/lightwell/python/validated/simple` as the
+index URL; the proxy injects the upstream Lightwell credentials.
 
 ## Optional Red Hat registry pulls
 
