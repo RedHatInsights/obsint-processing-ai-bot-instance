@@ -25,6 +25,8 @@ sandbox:
   env:
     PROXY_URL: "${{ secret('obsint-rehor-proxy-url', 'proxy-url') }}"
     SLACK_WEBHOOK_URL: "${{ secret('obsint-rehor-slack-webhooks', 'ccx-processing-team') }}"
+    LIGHTWELL_USERNAME: "${{ secret('obsint-processing-lightwell-python', 'lightwell-username') }}"
+    LIGHTWELL_TOKEN: "${{ secret('obsint-processing-lightwell-python', 'lightwell-token') }}"
 # Declarative preflights (REHOR-231): the shared jira-sprint default set plus
 # this instance's CVE review resumption, executed by the dispatcher's TS
 # engine (@rehor/preflights) instead of the workflow's Python set.

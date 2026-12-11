@@ -110,10 +110,15 @@ Notes:
    Map each affected package to its pin
    location in the table above. Compare against the vulnerable range.
 2. **Fix on `public`**: create a branch from freshly fetched `upstream/public`, bump the pin
-   (or base image tag), regenerate the matching lockfile(s). If lockfile
-   regeneration cannot run (missing Lightwell netrc / UBI9 container), stop,
-   report the exact blocker, and request manual help — do not hand-edit
-   hashed lockfiles.
+   (or base image tag), regenerate the matching lockfile(s). In dispatcher
+   sandboxes, pass Lightwell credentials to uv only in the command environment:
+   `UV_INDEX_LIGHTWELL_USERNAME="$LIGHTWELL_USERNAME"` and
+   `UV_INDEX_LIGHTWELL_PASSWORD="$LIGHTWELL_TOKEN"`, using the named index
+   `lightwell=https://packages.redhat.com/lightwell/python/validated/simple`.
+   Do not print the values, create `.netrc`, or persist pip/uv auth files. If
+   lockfile regeneration cannot run (missing Lightwell credentials / UBI9
+   container), stop, report the exact blocker, and request manual help — do not
+   hand-edit hashed lockfiles.
 3. **Verify locally**: `podman build -f public.Containerfile .` (or Buildah
    using @reference/redhat-registry-proxy.md) then
    `syft`/`grype` the local image to confirm the package version moved
