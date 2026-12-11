@@ -97,8 +97,11 @@ insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-p
 These values are proxy-only credentials. Do not write them to sandbox `.netrc`,
 `.pypirc`, pip configuration, task metadata, or `sandbox.env`. Once the Rehor
 proxy/dispatcher adds a Lightwell package gateway, app-interface should map that
-Vault path to a Secret such as `obsint-processing-lightwell-python` and set
-`LIGHTWELL_SECRET_NAME` on the ObsInt proxy target.
+Vault path to a Secret such as `obsint-processing-lightwell-python`, set
+`LIGHTWELL_SECRET_NAME` on the ObsInt proxy target, and enable the proxy and
+dispatcher Lightwell gateway flags. Sandbox package-manager commands should use
+`$EXECUTOR_HTTP_URL/packages-redhat/lightwell/python/validated/simple` as the
+index URL.
 
 ## Registry mirror rollout
 
