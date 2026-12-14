@@ -49,6 +49,12 @@ parameters:
     a proxy image containing Rehor #736 and the rollout checks in
     docs/obsint-proxy-gateway.md. Changes canonical GET /v2/ discovery.
   value: "false"
+- name: AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED
+  description: >
+    Enables proxy-only Lightwell Python package access through the services
+    gateway. Requires a proxy image containing Rehor #774 and
+    LIGHTWELL_SECRET_NAME.
+  value: "false"
 - name: REGISTRY_GATEWAY_SKIP_AUTH_REGEX
   description: >
     oauth-services discovery/signature exemptions, disabled by default.
@@ -369,6 +375,8 @@ objects:
             value: ${AGENT_HTTP_GATEWAY_ENABLED}
           - name: AGENT_HTTP_REGISTRY_GATEWAY_ENABLED
             value: ${AGENT_HTTP_REGISTRY_GATEWAY_ENABLED}
+          - name: AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED
+            value: ${AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED}
           # HTTP /metrics avoids Squid logging TCP kubelet probes as
           # DENIED error:transaction-end-before-headers (TCP:3128).
           livenessProbe:

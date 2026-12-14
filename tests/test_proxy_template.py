@@ -26,6 +26,7 @@ DUMMY_PARAMS = {
 
 GATEWAY_DEFAULTS = {
     "AGENT_HTTP_GATEWAY_ENABLED": "false",
+    "AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED": "false",
     "SERVICE_GATEWAY_URL": "",
     "MODEL_PROXY_TOKEN_SERVICE_ACCOUNT": "devbot-memory-server",
 }
@@ -60,6 +61,7 @@ def test_gateway_parameters_default_to_disabled() -> None:
     assert params["SERVICE_GATEWAY_URL"]["value"] == ""
     assert params["MODEL_PROXY_TOKEN_SERVICE_ACCOUNT"]["value"] == "devbot-memory-server"
     assert params["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]["value"] == "false"
+    assert params["AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED"]["value"] == "false"
     assert params["REGISTRY_GATEWAY_SKIP_AUTH_REGEX"]["value"] == "^$"
     assert params["LIGHTWELL_SECRET_NAME"]["value"] == "obsint-processing-lightwell-python"
 
@@ -172,6 +174,7 @@ def test_proxy_env_gains_gateway_flag_and_api_urls() -> None:
     # Naive substitution leaves a bare true; oc process would quote it.
     assert str(env["AGENT_HTTP_GATEWAY_ENABLED"]).lower() == "true"
     assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "false"
+    assert str(env["AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED"]).lower() == "false"
 
 
 def test_lightwell_credentials_are_proxy_only_and_optional() -> None:
@@ -206,6 +209,17 @@ def test_registry_mirror_flag_and_oauth_exemptions_are_independent() -> None:
     assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "true"
     assert "--skip-auth-regex=^$" in containers["oauth-services"]["args"]
     assert "REGISTRY_GATEWAY_SKIP_AUTH_REGEX" not in env
+
+
+def test_lightwell_gateway_flag_is_independent() -> None:
+    objects = _render({"AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED": "true"})
+    proxy = next(
+        c for c in _deployment(objects)["spec"]["template"]["spec"]["containers"]
+        if c["name"] == "proxy"
+    )
+    env = {e["name"]: e.get("value") for e in proxy["env"]}
+    assert str(env["AGENT_HTTP_LIGHTWELL_GATEWAY_ENABLED"]).lower() == "true"
+    assert str(env["AGENT_HTTP_REGISTRY_GATEWAY_ENABLED"]).lower() == "false"
 
 
 def test_documented_registry_oauth_exemptions_never_admit_pulls() -> None:
