@@ -3,8 +3,7 @@ source: scheduled
 runtime: opencode
 provider: rehor-openai
 model: gpt-6-luna
-envs:
-  - slack
+envs: []
 # Sandbox image launched by the agent dispatcher for this profile.
 image:
   repository: quay.io/redhat-services-prod/obsint-processing-tenant/obsint-processing-ai-bot-instance/obsint-processing-ai-bot-instance

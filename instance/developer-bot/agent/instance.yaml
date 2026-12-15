@@ -7,7 +7,6 @@ envs:
   - node
   - go
   - patternfly-mcp
-  - slack
   - container-scan
   - browser
 # Sandbox image launched by the agent dispatcher for this profile.
