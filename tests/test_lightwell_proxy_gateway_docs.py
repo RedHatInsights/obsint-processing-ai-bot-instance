@@ -28,10 +28,17 @@ def test_lightwell_credentials_stay_out_of_sandbox_env() -> None:
     assert "UV_INDEX_LIGHTWELL_PASSWORD" not in sandbox_env
 
 
+def test_lightwell_curl_is_profile_declared_network_client() -> None:
+    config = yaml.safe_load(INSTANCE.read_text())
+
+    assert config["sandbox"]["binaries"] == ["/usr/bin/curl"]
+
+
 def test_lightwell_guidance_uses_proxy_gateway_index() -> None:
     guidance = [p.read_text() for p in (README, GATEWAY_DOC, CVE_WORKFLOW, RULES_REF)]
     combined = "\n".join(guidance)
     assert all("Lightwell artifact downloads" in text for text in guidance)
+    assert "sandbox.binaries" in combined
     assert "$EXECUTOR_HTTP_URL/packages-redhat/" not in combined
     assert "UV_INDEX_LIGHTWELL_USERNAME" not in combined
     assert "UV_INDEX_LIGHTWELL_PASSWORD" not in combined

@@ -183,9 +183,10 @@ In a fresh dispatcher sandbox, get the services gateway origin from
 `EXECUTOR_HTTP_URL`. The index is mounted at `/packages-redhat/lightwell/python/validated/simple/`
 on that origin. The gateway requires an OpenShell bearer even though the proxy
 provides the upstream Lightwell credentials. Use the dispatcher-authorized
-`/usr/bin/curl` and the existing `EXECUTOR_TOKEN` placeholder. The supervisor
-resolves the placeholder for the gateway. Leave its proxy environment in place
-and keep Lightwell credentials in the proxy Secret.
+`/usr/bin/curl` declared by this profile's Rehor #786 `sandbox.binaries` entry,
+and the existing `EXECUTOR_TOKEN` placeholder. The supervisor resolves the
+placeholder for the gateway. Leave its proxy environment in place and keep
+Lightwell credentials in the proxy Secret.
 
 Run this in the same Bash invocation as the `lightwell_get` calls.
 

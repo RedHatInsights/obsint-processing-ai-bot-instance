@@ -22,6 +22,11 @@ env:
   BOT_CONFIG_PATH: instance/developer-bot
   BOT_EXECUTION_ENGINE: coordinator
 sandbox:
+  # Rehor #786 lets profiles opt in extra network clients. Lightwell artifact
+  # checks need curl because the services gateway requires an OpenShell bearer
+  # header on index/artifact reads.
+  binaries:
+    - /usr/bin/curl
   env:
     PROXY_URL: "${{ secret('obsint-rehor-proxy-url', 'proxy-url') }}"
     SLACK_WEBHOOK_URL: "${{ secret('obsint-rehor-slack-webhooks', 'ccx-processing-team') }}"

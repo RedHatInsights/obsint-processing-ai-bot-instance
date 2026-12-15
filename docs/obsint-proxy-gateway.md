@@ -98,8 +98,9 @@ These values are proxy-only credentials. App-interface maps that Vault path to
 the `obsint-processing-lightwell-python` Secret, sets `LIGHTWELL_SECRET_NAME` on
 the ObsInt proxy target, and enables the proxy and dispatcher Lightwell gateway
 flags. The Lightwell index lives under `/packages-redhat/lightwell/python/validated/simple/`
-on the services gateway origin. In dispatcher sandboxes, use the authorized
-`/usr/bin/curl` with the OpenShell bearer for index and artifact requests.
+on the services gateway origin. In dispatcher sandboxes, the ObsInt profile
+declares `/usr/bin/curl` through Rehor #786 `sandbox.binaries`; use that
+authorized curl with the OpenShell bearer for index and artifact requests.
 See [Lightwell artifact downloads](../instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
 
 ## Registry mirror rollout
