@@ -178,16 +178,13 @@ does not update the separately deployed proxy image. See
 
 ## Optional Lightwell Python package index credentials
 
-The proxy template also accepts `LIGHTWELL_SECRET_NAME` (default
-`obsint-processing-lightwell-python`) for future Lightwell/Python package index
-gateway support. The Secret should be provisioned from Vault path
+The proxy template accepts `LIGHTWELL_SECRET_NAME` (default
+`obsint-processing-lightwell-python`) for the Lightwell Python gateway. The
+Secret should be provisioned from Vault path
 `insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python`
 and contain `lightwell-username` and `lightwell-token`. The values are mounted
-only into the proxy container; do not pass them through `sandbox.env`, write a
-`.netrc` in task workspaces, or expose them to bot containers. Once the Rehor
-Lightwell gateway is enabled, sandbox package-manager commands should use
-`$EXECUTOR_HTTP_URL/packages-redhat/lightwell/python/validated/simple` as the
-index URL; the proxy injects the upstream Lightwell credentials.
+only into the proxy container. The sandbox uses the services gateway origin and
+its OpenShell bearer for [Lightwell artifact downloads](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
 
 ## Optional Red Hat registry pulls
 

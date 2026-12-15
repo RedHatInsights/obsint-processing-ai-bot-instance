@@ -94,14 +94,13 @@ Kubernetes Secret containing the package-index credential fields
 insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python
 ```
 
-These values are proxy-only credentials. Do not write them to sandbox `.netrc`,
-`.pypirc`, pip configuration, task metadata, or `sandbox.env`. Once the Rehor
-proxy/dispatcher adds a Lightwell package gateway, app-interface should map that
-Vault path to a Secret such as `obsint-processing-lightwell-python`, set
-`LIGHTWELL_SECRET_NAME` on the ObsInt proxy target, and enable the proxy and
-dispatcher Lightwell gateway flags. Sandbox package-manager commands should use
-`$EXECUTOR_HTTP_URL/packages-redhat/lightwell/python/validated/simple` as the
-index URL.
+These values are proxy-only credentials. App-interface maps that Vault path to
+the `obsint-processing-lightwell-python` Secret, sets `LIGHTWELL_SECRET_NAME` on
+the ObsInt proxy target, and enables the proxy and dispatcher Lightwell gateway
+flags. The Lightwell index lives under `/packages-redhat/lightwell/python/validated/simple/`
+on the services gateway origin. In dispatcher sandboxes, use the authorized
+`/usr/bin/curl` with the OpenShell bearer for index and artifact requests.
+See [Lightwell artifact downloads](../instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
 
 ## Registry mirror rollout
 
