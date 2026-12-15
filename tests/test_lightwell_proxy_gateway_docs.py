@@ -11,6 +11,7 @@ README = ROOT / "README.md"
 GATEWAY_DOC = ROOT / "docs/obsint-proxy-gateway.md"
 CVE_WORKFLOW = ROOT / "instance/developer-bot/agent/.opencode/skills/cve-workflow/SKILL.md"
 RULES_REF = ROOT / "instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md"
+LIGHTWELL_HELPER = ROOT / "instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.sh"
 GATEWAY = "https://services.example.test:8443"
 EXECUTOR = f"{GATEWAY}/executor/execute"
 PLACEHOLDER = "openshell:resolve:env:BOT_MEMORY_TOKEN"
@@ -39,9 +40,15 @@ def test_lightwell_guidance_uses_proxy_gateway_index() -> None:
     combined = "\n".join(guidance)
     assert all("Lightwell artifact downloads" in text for text in guidance)
     assert "sandbox.binaries" in combined
+    assert "lightwell_get.sh" in combined
     assert "$EXECUTOR_HTTP_URL/packages-redhat/" not in combined
     assert "UV_INDEX_LIGHTWELL_USERNAME" not in combined
     assert "UV_INDEX_LIGHTWELL_PASSWORD" not in combined
+
+
+def test_lightwell_helper_is_executable() -> None:
+    assert LIGHTWELL_HELPER.is_file()
+    assert LIGHTWELL_HELPER.stat().st_mode & 0o111
 
 
 def run_lightwell_get(
@@ -53,8 +60,6 @@ def run_lightwell_get(
     status: str = "200",
     effective_url: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    section = RULES_REF.read_text().split("## Lightwell artifact downloads", 1)[1]
-    snippet = section.split("```bash\n", 1)[1].split("\n```", 1)[0]
     curl = scratch / "curl"
     curl.write_text(
         "#!/bin/bash\n"
@@ -68,15 +73,14 @@ def run_lightwell_get(
     )
     curl.chmod(0o700)
     return subprocess.run(
-        ["bash", "-c", snippet.replace("/usr/bin/curl", '"$MOCK_CURL"') + '\nlightwell_get "$1" "$2"',
-         "lightwell-test", path, str(scratch / "output")],
+        ["bash", str(LIGHTWELL_HELPER), path, str(scratch / "output")],
         text=True,
         capture_output=True,
         env={
             "PATH": os.environ["PATH"],
             "EXECUTOR_HTTP_URL": executor,
             "EXECUTOR_TOKEN": token,
-            "MOCK_CURL": str(curl),
+            "LIGHTWELL_CURL_BIN": str(curl),
             "CURL_LOG": str(scratch / "curl-args"),
             "STATUS": status,
             "EFFECTIVE_URL": effective_url,

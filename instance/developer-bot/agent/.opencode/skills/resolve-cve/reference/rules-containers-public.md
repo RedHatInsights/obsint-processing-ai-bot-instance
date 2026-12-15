@@ -182,76 +182,31 @@ Notes:
 In a fresh dispatcher sandbox, get the services gateway origin from
 `EXECUTOR_HTTP_URL`. The index is mounted at `/packages-redhat/lightwell/python/validated/simple/`
 on that origin. The gateway requires an OpenShell bearer even though the proxy
-provides the upstream Lightwell credentials. Use the dispatcher-authorized
-`/usr/bin/curl` declared by this profile's Rehor #786 `sandbox.binaries` entry,
-and the existing `EXECUTOR_TOKEN` placeholder. The supervisor resolves the
-placeholder for the gateway. Leave its proxy environment in place and keep
-Lightwell credentials in the proxy Secret.
+provides the upstream Lightwell credentials. Use the helper script in this
+skill's `scripts/` directory; it calls the dispatcher-authorized `/usr/bin/curl`
+declared by this profile's Rehor #786 `sandbox.binaries` entry, sends the
+existing `EXECUTOR_TOKEN` placeholder as the gateway bearer, derives the
+services gateway origin from `EXECUTOR_HTTP_URL`, and rejects raw bearer tokens
+or paths outside `/packages-redhat/`.
 
-Run this in the same Bash invocation as the `lightwell_get` calls.
+Call the helper with `/packages-redhat/lightwell/python/validated/simple/<normalized-package>/`
+and a scratch filename to inspect available versions:
 
 ```bash
-set +x
-lightwell_origin=$(python3 - <<'PY'
-import os
-import re
-from urllib.parse import urlsplit
-
-endpoint = os.environ.get("EXECUTOR_HTTP_URL", "")
-if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?/executor/execute", endpoint):
-    raise SystemExit("Expected the HTTPS services gateway executor endpoint")
-try:
-    route = urlsplit(endpoint)
-    if route.port == 0 or not all(
-        re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
-        for label in route.hostname.split(".")
-    ):
-        raise ValueError
-except ValueError:
-    raise SystemExit("Invalid services gateway origin") from None
-
-placeholder = r"openshell:resolve:" r"env:[A-Za-z0-9_]+"
-if not re.fullmatch(placeholder, os.environ.get("EXECUTOR_TOKEN", "")):
-    raise SystemExit("Missing or invalid OpenShell executor placeholder")
-print(f"https://{route.netloc}")
-PY
-) || exit 1
-
-lightwell_get() {
-    local path="$1" output="$2" temporary response
-    case "$path" in
-        /packages-redhat/lightwell/python/validated/*|/packages-redhat/api/pypi/*|/packages-redhat/api/pulp-content/*) ;;
-        *) printf '%s\n' 'Expected a gateway-relative Lightwell path' >&2; return 1 ;;
-    esac
-    temporary=$(mktemp -- "${output}.XXXXXX") || return 1
-    if response=$(/usr/bin/curl --disable --silent --show-error --globoff \
-        --proto '=https' --proto-redir '=https' --location --max-redirs 5 \
-        --connect-timeout 15 --max-time 120 \
-        --header "Authorization: Bearer $EXECUTOR_TOKEN" \
-        --output "$temporary" --write-out '%{http_code} %{url_effective}' \
-        --url "$lightwell_origin$path") && [[ "${response%% *}" == 200 ]]; then
-        if [[ "${response#* }" == "$lightwell_origin/packages-redhat/"* ]]; then
-            mv -- "$temporary" "$output" && return 0
-        else
-            printf '%s\n' 'Lightwell gateway redirected outside its package paths' >&2
-        fi
-    else
-        printf 'Lightwell gateway download failed (HTTP %s)\n' "${response%% *}" >&2
-    fi
-    rm -f -- "$temporary"
-    return 1
-}
+bash instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.sh \
+  /packages-redhat/lightwell/python/validated/simple/<normalized-package>/ \
+  /tmp/lightwell-index.html
 ```
 
-Call `lightwell_get` with `/packages-redhat/lightwell/python/validated/simple/<normalized-package>/`
-and a scratch filename to inspect available versions. Select a compatible wheel
-or the requested source archive from the index and call `lightwell_get` with its
-gateway-relative `/packages-redhat/...` path and a scratch filename. Resolve
-relative links against the package page and compare the artifact's SHA-256 to
-the lockfile. A wheel can then be installed from disk with `uv --offline`. The
-gateway bearer is required on both index and artifact requests. An ordinary
-`pip` or `uv` index invocation does not send this bearer. Report the exact HTTP
-status and request path if the authenticated request fails.
+Select a compatible wheel or the requested source archive from the index and
+call the same helper with its gateway-relative `/packages-redhat/...` path and a
+scratch filename. Resolve relative links against the package page and compare
+the artifact's SHA-256 to the lockfile. A wheel can then be installed from disk
+with `uv --offline`. The gateway bearer is required on both index and artifact
+requests. An ordinary `pip` or `uv` index invocation does not send this bearer.
+Report the exact HTTP status and request path if the authenticated request
+fails. Leave the proxy environment in place and keep Lightwell credentials in
+the proxy Secret.
 
 ## Notification differences
 
