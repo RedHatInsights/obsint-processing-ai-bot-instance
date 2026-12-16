@@ -183,10 +183,9 @@ The proxy template accepts `LIGHTWELL_SECRET_NAME` (default
 Secret should be provisioned from Vault path
 `insights/secrets/insights-stage/ccx-data-pipeline-stage/rehor-obsint/lightwell-python`
 and contain `lightwell-username` and `lightwell-token`. The values are mounted
-only into the proxy container. With a dispatcher that supports Rehor #786
-`sandbox.binaries`, the ObsInt profile opts `/usr/bin/curl` into the sandbox
-network policy. The sandbox uses the services gateway origin and its OpenShell
-bearer for [Lightwell artifact downloads](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
+only into the proxy container. With dispatcher `sandbox.binaries`, the ObsInt
+profile opts `/usr/bin/curl` into the sandbox network policy. The sandbox uses
+the services gateway origin and its OpenShell bearer for [Lightwell artifact downloads](instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
 
 ## Optional Red Hat registry pulls
 

@@ -41,6 +41,9 @@ def test_lightwell_guidance_uses_proxy_gateway_index() -> None:
     assert all("Lightwell artifact downloads" in text for text in guidance)
     assert "sandbox.binaries" in combined
     assert "lightwell_get.sh" in combined
+    assert "Rehor #786" not in combined
+    assert "oauth-proxy admits it" in combined
+    assert "proxy strips that sandbox bearer" in combined
     assert "$EXECUTOR_HTTP_URL/packages-redhat/" not in combined
     assert "UV_INDEX_LIGHTWELL_USERNAME" not in combined
     assert "UV_INDEX_LIGHTWELL_PASSWORD" not in combined

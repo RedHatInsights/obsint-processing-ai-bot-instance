@@ -21,9 +21,9 @@ env:
   BOT_CONFIG_PATH: instance/developer-bot
   BOT_EXECUTION_ENGINE: coordinator
 sandbox:
-  # Rehor #786 lets profiles opt in extra network clients. Lightwell artifact
-  # checks need curl because the services gateway requires an OpenShell bearer
-  # header on index/artifact reads.
+  # Profiles opt in extra network clients through dispatcher sandbox.binaries.
+  # Lightwell artifact checks need curl because the services gateway requires an
+  # OpenShell bearer header on index/artifact reads.
   binaries:
     - /usr/bin/curl
   env:

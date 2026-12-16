@@ -181,13 +181,15 @@ Notes:
 
 In a fresh dispatcher sandbox, get the services gateway origin from
 `EXECUTOR_HTTP_URL`. The index is mounted at `/packages-redhat/lightwell/python/validated/simple/`
-on that origin. The gateway requires an OpenShell bearer even though the proxy
-provides the upstream Lightwell credentials. Use the helper script in this
-skill's `scripts/` directory; it calls the dispatcher-authorized `/usr/bin/curl`
-declared by this profile's Rehor #786 `sandbox.binaries` entry, sends the
-existing `EXECUTOR_TOKEN` placeholder as the gateway bearer, derives the
-services gateway origin from `EXECUTOR_HTTP_URL`, and rejects raw bearer tokens
-or paths outside `/packages-redhat/`.
+on that origin. Authentication has two separate hops: the sandbox-to-services
+gateway request must carry the OpenShell bearer so oauth-proxy admits it, then
+the proxy strips that sandbox bearer and injects its Lightwell credentials on
+the upstream packages.redhat.com request. Use the helper script in this skill's
+`scripts/` directory; it calls the dispatcher-authorized `/usr/bin/curl`
+declared by this profile's `sandbox.binaries` entry, sends the existing
+`EXECUTOR_TOKEN` placeholder as the gateway bearer, derives the services gateway
+origin from `EXECUTOR_HTTP_URL`, and rejects raw bearer tokens or paths outside
+`/packages-redhat/`.
 
 Call the helper with `/packages-redhat/lightwell/python/validated/simple/<normalized-package>/`
 and a scratch filename to inspect available versions:
