@@ -99,8 +99,8 @@ the `obsint-processing-lightwell-python` Secret, sets `LIGHTWELL_SECRET_NAME` on
 the ObsInt proxy target, and enables the proxy and dispatcher Lightwell gateway
 flags. The Lightwell index lives under `/packages-redhat/lightwell/python/validated/simple/`
 on the services gateway origin. In dispatcher sandboxes, the ObsInt profile
-declares its Python helper through dispatcher `sandbox.binaries`; use that
-helper with the OpenShell bearer for services-gateway access. The
+declares `/usr/bin/curl` through dispatcher `sandbox.binaries`; use that
+authorized curl with the OpenShell bearer for services-gateway access. The
 proxy strips the sandbox bearer before injecting Lightwell credentials upstream.
 See [Lightwell artifact downloads](../instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md#lightwell-artifact-downloads).
 
