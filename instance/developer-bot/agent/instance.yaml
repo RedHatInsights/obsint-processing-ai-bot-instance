@@ -22,10 +22,10 @@ env:
   BOT_EXECUTION_ENGINE: coordinator
 sandbox:
   # Profiles opt in extra network clients through dispatcher sandbox.binaries.
-  # Lightwell artifact checks need curl because the services gateway requires an
-  # OpenShell bearer header on index/artifact reads.
+  # Lightwell artifact checks use a Python helper because the services gateway
+  # requires an OpenShell bearer header on index/artifact reads.
   binaries:
-    - /usr/bin/curl
+    - /usr/bin/python3.12
   env:
     PROXY_URL: "${{ secret('obsint-rehor-proxy-url', 'proxy-url') }}"
     SLACK_WEBHOOK_URL: "${{ secret('obsint-rehor-slack-webhooks', 'ccx-processing-team') }}"
