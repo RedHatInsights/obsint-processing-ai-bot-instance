@@ -11,7 +11,7 @@ README = ROOT / "README.md"
 GATEWAY_DOC = ROOT / "docs/obsint-proxy-gateway.md"
 CVE_WORKFLOW = ROOT / "instance/developer-bot/agent/.opencode/skills/cve-workflow/SKILL.md"
 RULES_REF = ROOT / "instance/developer-bot/agent/.opencode/skills/resolve-cve/reference/rules-containers-public.md"
-LIGHTWELL_HELPER = ROOT / "instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.sh"
+LIGHTWELL_HELPER = ROOT / "instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py"
 GATEWAY = "https://services.example.test:8443"
 EXECUTOR = f"{GATEWAY}/executor/execute"
 PLACEHOLDER = "openshell:resolve:env:BOT_MEMORY_TOKEN"
@@ -40,7 +40,7 @@ def test_lightwell_guidance_uses_proxy_gateway_index() -> None:
     combined = "\n".join(guidance)
     assert all("Lightwell artifact downloads" in text for text in guidance)
     assert "sandbox.binaries" in combined
-    assert "lightwell_get.sh" in combined
+    assert "lightwell_get.py" in combined
     assert "Rehor #786" not in combined
     assert "oauth-proxy admits it" in combined
     assert "proxy strips that sandbox bearer" in combined
@@ -76,7 +76,7 @@ def run_lightwell_get(
     )
     curl.chmod(0o700)
     return subprocess.run(
-        ["bash", str(LIGHTWELL_HELPER), path, str(scratch / "output")],
+        ["python3", str(LIGHTWELL_HELPER), path, str(scratch / "output")],
         text=True,
         capture_output=True,
         env={

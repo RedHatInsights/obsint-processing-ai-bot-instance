@@ -195,7 +195,7 @@ Call the helper with `/packages-redhat/lightwell/python/validated/simple/<normal
 and a scratch filename to inspect available versions:
 
 ```bash
-bash instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.sh \
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
   /packages-redhat/lightwell/python/validated/simple/<normalized-package>/ \
   /tmp/lightwell-index.html
 ```
