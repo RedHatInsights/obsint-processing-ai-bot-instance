@@ -108,15 +108,17 @@ Notes:
    local OCI image with Syft (use the affected catalog tag, or `:latest` when
    appropriate). Direct Syft registry scans apply only to internal Quay images.
    Map each affected package to its pin
-   location in the table above. Compare against the vulnerable range.
+   location in the table above. Compare against the vulnerable range. For exact
+   supplier artifacts, check the paired published `-source` tag for prefetched
+   wheels and source archives. Match their hashes to the historical lockfile
+   and the wheel's native file hashes to the runtime image.
 2. **Fix on `public`**: create a branch from freshly fetched `upstream/public`, bump the pin
    (or base image tag), regenerate the matching lockfile(s). In dispatcher
-   sandboxes, use the proxy-only Lightwell index
-   `$EXECUTOR_HTTP_URL/packages-redhat/lightwell/python/validated/simple`; do
-   not pass Lightwell credentials through `sandbox.env`, create `.netrc`, or
-   persist pip/uv auth files. If lockfile regeneration cannot run (missing
-   Lightwell gateway / UBI9 container), stop, report the exact blocker, and
-   request manual help — do not hand-edit hashed lockfiles.
+   sandboxes, use [Lightwell artifact downloads](#lightwell-artifact-downloads)
+   to inspect or retrieve packages. If lockfile regeneration cannot run
+   (missing an authenticated index client or a UBI9 container), report the
+   exact blocker and request manual help with regeneration. Leave hashed
+   lockfile entries to the generator.
 3. **Verify locally**: `podman build -f public.Containerfile .` (or Buildah
    using @reference/redhat-registry-proxy.md) then
    `syft`/`grype` the local image to confirm the package version moved
@@ -174,6 +176,39 @@ Notes:
      Do not claim the ACM update completed from OCP publication alone.
 7. **Close** only after the fixed image is published to registry.redhat.io
    (clear the prod gate with the standard marker sequence).
+
+## Lightwell artifact downloads
+
+In a fresh dispatcher sandbox, get the services gateway origin from
+`EXECUTOR_HTTP_URL`. The index is mounted at `/packages-redhat/lightwell/python/validated/simple/`
+on that origin. Authentication has two separate hops: the sandbox-to-services
+gateway request must carry the OpenShell bearer so oauth-proxy admits it, then
+the proxy strips that sandbox bearer and injects its Lightwell credentials on
+the upstream packages.redhat.com request. Use the helper script in this skill's
+`scripts/` directory; it calls the dispatcher-authorized `/usr/bin/curl`
+declared by this profile's `sandbox.binaries` entry, sends the existing
+`EXECUTOR_TOKEN` placeholder as the gateway bearer, derives the services gateway
+origin from `EXECUTOR_HTTP_URL`, and rejects raw bearer tokens or paths outside
+`/packages-redhat/`.
+
+Call the helper with `/packages-redhat/lightwell/python/validated/simple/<normalized-package>/`
+and a scratch filename to inspect available versions:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
+  /packages-redhat/lightwell/python/validated/simple/<normalized-package>/ \
+  /tmp/lightwell-index.html
+```
+
+Select a compatible wheel or the requested source archive from the index and
+call the same helper with its gateway-relative `/packages-redhat/...` path and a
+scratch filename. Resolve relative links against the package page and compare
+the artifact's SHA-256 to the lockfile. A wheel can then be installed from disk
+with `uv --offline`. The gateway bearer is required on both index and artifact
+requests. An ordinary `pip` or `uv` index invocation does not send this bearer.
+Report the exact HTTP status and request path if the authenticated request
+fails. Leave the proxy environment in place and keep Lightwell credentials in
+the proxy Secret.
 
 ## Notification differences
 
