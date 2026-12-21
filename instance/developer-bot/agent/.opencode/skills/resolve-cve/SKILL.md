@@ -47,6 +47,11 @@ Full documentation for the CLI can be found in https://developer.atlassian.com/c
 
 The user also needs `syft` installed to be able to inspect the images. Please
 ask the user to follow https://github.com/anchore/syft if they don't have it installed.
+For productized published-image checks, `skopeo`, `tar`, and `/usr/bin/curl`
+are also expected. Execute helper scripts from this skill's `scripts/`
+directory; do not read, print, or paste helper source, environment variables,
+Authorization headers, or sandbox credential placeholders into the conversation
+or task evidence.
 
 ## Step 0: Find CVEs to triage
 
@@ -162,6 +167,52 @@ access does not use the team proxy mapping.
 For embedded native dependencies, incomplete scanner coverage or SBOM/runtime
 discrepancies, follow @reference/native-image-verification.md before escalating.
 Existing verification and closure rules still apply.
+
+### Lightwell access and direct-image Rust wheel fallback
+
+If the investigation appears to require the Lightwell Python packaging index
+(for example a Lightwell URL, source archive, wheel, or hashed Lightwell
+lockfile needs confirmation), probe access with the helper before any artifact
+download:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
+  probe /packages-redhat/lightwell/python/validated/simple/<normalized-package>/
+```
+
+For a known artifact path, probe the gateway-relative artifact path:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
+  probe /packages-redhat/api/pulp-content/lightwell/python/validated/<artifact>
+```
+
+If the probe succeeds and the artifact remains necessary, download with:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
+  get /packages-redhat/api/pulp-content/lightwell/python/validated/<artifact> \
+  /tmp/opencode/<artifact>
+```
+
+If the user says to skip Lightwell, or the probe fails, do not keep retrying
+Lightwell/package-index access. For Rust-code CVEs that may be embedded in
+Python wheels/native extensions, scan the published container image directly:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/container_rust_wheel_scan.py \
+  --image "<published-image-ref>" \
+  --crate "<rust-crate-name>" \
+  --cve "<CVE-ID>"
+```
+
+Treat `status: "native_evidence_found"` / `native_findings` as positive runtime
+evidence. Treat `status: "text_reference_found"` / `text_findings` as source or
+build follow-up leads only, not proof that vulnerable code is compiled into the
+runtime. Treat `status: "not_found"` as negative observable evidence only: for
+stripped Rust extensions, record the remaining limitation unless exact
+Cargo-auditable inventory, exact build lockfile, or equivalent supplier/build
+metadata proves absence for those runtime binaries.
 
 ## Step 3: Present Assessment
 
