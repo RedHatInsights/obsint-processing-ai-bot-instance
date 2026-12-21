@@ -113,12 +113,12 @@ Notes:
    wheels and source archives. Match their hashes to the historical lockfile
    and the wheel's native file hashes to the runtime image.
 2. **Fix on `public`**: create a branch from freshly fetched `upstream/public`, bump the pin
-   (or base image tag), regenerate the matching lockfile(s). In dispatcher
-   sandboxes, use [Lightwell artifact downloads](#lightwell-artifact-downloads)
-   to inspect or retrieve packages. If lockfile regeneration cannot run
-   (missing an authenticated index client or a UBI9 container), report the
-   exact blocker and request manual help with regeneration. Leave hashed
-   lockfile entries to the generator.
+    (or base image tag), regenerate the matching lockfile(s). In dispatcher
+    sandboxes, use [Lightwell artifact downloads](#lightwell-artifact-downloads)
+    to probe before inspecting or retrieving packages. If lockfile regeneration
+    cannot run (missing an authenticated index client or a UBI9 container),
+    report the exact blocker and request manual help with regeneration. Leave
+    hashed lockfile entries to the generator.
 3. **Verify locally**: `podman build -f public.Containerfile .` (or Buildah
    using @reference/redhat-registry-proxy.md) then
    `syft`/`grype` the local image to confirm the package version moved
@@ -191,24 +191,51 @@ declared by this profile's `sandbox.binaries` entry, sends the existing
 origin from `EXECUTOR_HTTP_URL`, and rejects raw bearer tokens or paths outside
 `/packages-redhat/`.
 
-Call the helper with `/packages-redhat/lightwell/python/validated/simple/<normalized-package>/`
-and a scratch filename to inspect available versions:
+Probe the package index before downloading anything:
 
 ```bash
 python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
-  /packages-redhat/lightwell/python/validated/simple/<normalized-package>/ \
-  /tmp/lightwell-index.html
+  probe /packages-redhat/lightwell/python/validated/simple/<normalized-package>/
 ```
 
-Select a compatible wheel or the requested source archive from the index and
-call the same helper with its gateway-relative `/packages-redhat/...` path and a
-scratch filename. Resolve relative links against the package page and compare
-the artifact's SHA-256 to the lockfile. A wheel can then be installed from disk
-with `uv --offline`. The gateway bearer is required on both index and artifact
-requests. An ordinary `pip` or `uv` index invocation does not send this bearer.
-Report the exact HTTP status and request path if the authenticated request
-fails. Leave the proxy environment in place and keep Lightwell credentials in
-the proxy Secret.
+If the probe succeeds and package-index evidence is still required, download the
+index to a scratch file:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/lightwell_get.py \
+  get /packages-redhat/lightwell/python/validated/simple/<normalized-package>/ \
+  /tmp/opencode/lightwell-index.html
+```
+
+Select a compatible wheel or the requested source archive from the index, probe
+that artifact path, then call the same helper with its gateway-relative
+`/packages-redhat/...` path and a scratch filename. Resolve relative links
+against the package page and compare the artifact's SHA-256 to the lockfile. A
+wheel can then be installed from disk with `uv --offline`. The gateway bearer is
+required on both index and artifact requests. An ordinary `pip` or `uv` index
+invocation does not send this bearer. Report the exact HTTP status and request
+path if the authenticated request fails. Leave the proxy environment in place
+and keep Lightwell credentials in the proxy Secret.
+
+If the user instructed the bot to skip Lightwell, or the probe fails and the
+question is whether an already published runtime image contains vulnerable Rust
+code inside Python wheels/native extensions, do not keep retrying the packaging
+index. Use the direct image scanner instead:
+
+```bash
+python3 instance/developer-bot/agent/.opencode/skills/resolve-cve/scripts/container_rust_wheel_scan.py \
+  --image registry.redhat.io/lightspeed-services-ocp/ocp-rules-rhel9:<tag> \
+  --crate <rust-crate-name> \
+  --cve <CVE-ID>
+```
+
+Record the published image digest, platform, scanner output, and limitations.
+Only `native_evidence_found` / `native_findings` is positive runtime evidence.
+`text_reference_found` / `text_findings` is a follow-up lead for source/build
+metadata, not proof that vulnerable code is compiled into the runtime. A
+negative direct-image scan is evidence that no observable crate strings or
+metadata were found; it is not conclusive for stripped Rust extensions without
+Cargo-auditable or equivalent build metadata.
 
 ## Notification differences
 

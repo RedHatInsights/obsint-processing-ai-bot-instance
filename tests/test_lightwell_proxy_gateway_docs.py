@@ -54,14 +54,20 @@ def test_lightwell_helper_is_executable() -> None:
     assert LIGHTWELL_HELPER.stat().st_mode & 0o111
 
 
+def test_lightwell_helper_source_does_not_expose_placeholder_literal() -> None:
+    assert PLACEHOLDER.rsplit(":", 1)[0] + ":" not in LIGHTWELL_HELPER.read_text()
+
+
 def run_lightwell_get(
     scratch: Path,
     path: str,
     *,
+    command: str | None = None,
     executor: str = EXECUTOR,
     token: str = PLACEHOLDER,
     status: str = "200",
     effective_url: str = "",
+    stderr: str = "",
 ) -> subprocess.CompletedProcess[str]:
     curl = scratch / "curl"
     curl.write_text(
@@ -72,11 +78,16 @@ def run_lightwell_get(
         "    --url) shift; url=\"$1\" ;; esac\n"
         "  shift\n"
         "done\n"
+        "printf '%s' \"$CURL_STDERR\" >&2\n"
         "printf '%s %s' \"$STATUS\" \"${EFFECTIVE_URL:-$url}\"\n"
     )
     curl.chmod(0o700)
+    args = ["python3", str(LIGHTWELL_HELPER)]
+    if command is not None:
+        args.append(command)
+    args.extend([path] if command == "probe" else [path, str(scratch / "output")])
     return subprocess.run(
-        ["python3", str(LIGHTWELL_HELPER), path, str(scratch / "output")],
+        args,
         text=True,
         capture_output=True,
         env={
@@ -87,6 +98,7 @@ def run_lightwell_get(
             "CURL_LOG": str(scratch / "curl-args"),
             "STATUS": status,
             "EFFECTIVE_URL": effective_url,
+            "CURL_STDERR": stderr,
         },
         check=False,
     )
@@ -105,6 +117,26 @@ def test_lightwell_curl_uses_gateway_origin_and_bearer(tmp_path: Path, path: str
     assert "--location-trusted" not in args
     assert (tmp_path / "output").read_text() == "response body"
     assert PLACEHOLDER not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("status", ["200", "206"])
+def test_lightwell_probe_uses_range_and_redacts_stderr(tmp_path: Path, status: str) -> None:
+    result = run_lightwell_get(
+        tmp_path,
+        ARTIFACT_PATH,
+        command="probe",
+        status=status,
+        stderr=f"Authorization: Bearer {PLACEHOLDER}",
+    )
+
+    assert result.returncode == 0, result.stderr
+    args = (tmp_path / "curl-args").read_text().splitlines()
+    assert args[args.index("--url") + 1] == GATEWAY + ARTIFACT_PATH
+    assert args[args.index("--range") + 1] == "0-0"
+    assert not (tmp_path / "output").exists()
+    assert "Lightwell probe succeeded" in result.stdout
+    assert PLACEHOLDER not in result.stdout + result.stderr
+    assert "[redacted" in result.stderr
 
 
 @pytest.mark.parametrize("settings", [
@@ -137,3 +169,11 @@ def test_lightwell_keeps_failed_downloads_out_of_output(tmp_path: Path, status: 
     assert output.read_text() == "previous file"
     assert not list(tmp_path.glob("output.*"))
     assert ("HTTP 403" if status == "403" else "redirected outside") in result.stderr
+
+
+def test_lightwell_probe_failure_has_no_output_file(tmp_path: Path) -> None:
+    result = run_lightwell_get(tmp_path, ARTIFACT_PATH, command="probe", status="403")
+
+    assert result.returncode != 0
+    assert not (tmp_path / "output").exists()
+    assert "probe failed (HTTP 403)" in result.stderr
